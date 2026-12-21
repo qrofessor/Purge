@@ -1,0 +1,25 @@
+# Swift Package Manager
+.build/
+.swiftpm/
+DerivedData/
+Package.resolved
+
+# Build & packaging outputs
+dist/
+*.app
+*.icns
+*.iconset
+
+# Xcode
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.xcuserstate
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
