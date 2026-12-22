@@ -1,3 +1,87 @@
+<p align="center">
+  <strong><a href="#فارسی">فارسی</a></strong> &nbsp;|&nbsp; <a href="#english">English</a>
+</p>
+
+<div dir="rtl" id="فارسی">
+
+# Purge
+
+یک ابزار بومی، سبک و امن برای macOS (ساخته‌شده با SwiftUI) که هنگام حذف یک برنامه، علاوه بر خودِ `.app`، تمام فایل‌های باقی‌مانده، سرویس‌های پس‌زمینه، کش‌ها و تنظیمات مرتبط با آن را شناسایی، پیش‌نمایش و به‌طور کامل پاک‌سازی می‌کند.
+
+## ویژگی‌ها
+
+- **اسکن عمیق فایل‌های باقی‌مانده**: بررسی `Info.plist`، شناسه تیم (Team ID)، دسترسی‌های `application-groups` و `keychain-access-groups`، مسیرهای `~/Library` و `/Library`، پوشه‌های موقت و کش Darwin، میان‌برهای CLI در `/usr/local/bin` و `/opt/homebrew/bin`، فایل‌های `LaunchAgents` / `LaunchDaemons` (شامل `AssociatedBundleIdentifiers`)، ابزارهای `PrivilegedHelperTools`، رسیدهای نصب `pkgutil`، آیتم‌های ورود (Login Items) و همچنین بررسی اختیاری دات‌فایل‌ها و متادیتای Keychain.
+- **تطبیق امن و جلوگیری از حذف اشتباه**:
+  - دسته‌بندی میزان اطمینان (`Exact`، `Likely`، `Low / Review`) همراه با نمایش دلیل تطبیق برای هر مورد.
+  - **محافظت از پوشه‌های مشترک سازندگان**: در صورت نصب بودن چند برنامه از یک سازنده (Team ID یا پیشوند مشترک)، پوشه والد مشترک به‌صورت پیش‌فرض بدون تیک باقی می‌ماند و فقط زیرپوشه‌های اختصاصی برنامه انتخاب می‌شوند.
+  - عدم دست‌کاری برنامه‌های سیستمی اپل (`com.apple.*` و `/System/*`)، خودِ Purge، پوشه‌های والد `Library` و مقصد لینک‌های نمادین (Symlinks).
+  - نمایش هشدار فقط‌خواندنی برای System Extensionهای فعال macOS.
+- **فرآیند حذف ۷ مرحله‌ای و شفاف**:
+  1. بستن آرام برنامه و پروسه‌های کمکی (و `SIGKILL` در صورت عدم پاسخ پس از ۳ ثانیه)
+  2. متوقف و خارج کردن `LaunchAgents` و حذف آیتم‌های ورود قدیمی
+  3. پاک‌سازی کش `cfprefsd` با `defaults delete` برای جلوگیری از بازنویسی تنظیمات حذف‌شده
+  4. حذف فایل‌های کاربری (با پشتیبانی از **حذف دائمی**، **انتقال به سطل زباله**، **اجرای آزمایشی / Dry Run** و حذف اختیاری از طریق `brew uninstall --cask`)
+  5. درخواست **یک‌باره** رمز مدیر سیستم برای پاک‌سازی موارد تحت `/Library`، `LaunchDaemons` و `pkgutil --forget` (بدون ساخت فایل اسکریپت موقت، با اعتبارسنجی دقیق مسیرها)
+  6. بازنشانی اختیاری مجوزهای حریم خصوصی (`tccutil reset All`)، حذف از Launch Services (`lsregister -u`) و حذف اختیاری موارد انتخاب‌شده از Keychain
+  7. بررسی نهایی پس از حذف و امکان خروجی گرفتن از گزارش با فرمت `.txt` یا `.json`
+- **اسکنر فایل‌های یتیم (Orphaned Leftovers)**: یافتن فایل‌های باقی‌مانده در `~/Library` که برنامه اصلی آن‌ها قبلاً حذف شده است.
+- **پشتیبانی از Drag & Drop**: هر فایل `.app` خارج از `/Applications` را می‌توانید روی پنجره یا آیکون برنامه در Dock رها کنید تا بررسی و حذف شود.
+- **بدون وابستگی خارجی**: پیاده‌سازی کامل با Swift 6، SwiftUI، AppKit و `Security.framework`.
+
+## پیش‌نیازها
+
+- macOS 15.0 یا بالاتر
+- Xcode یا Command Line Tools اپل با Swift 6
+
+> **نکته برای کاربران Command Line Tools در macOS 27 (بدون Xcode):** چون `libSwiftUIMacros.dylib` همراه Command Line Tools ارائه نمی‌شود و `MacOSX27.0.sdk` برای `@State` به آن نیاز دارد، اسکریپت `scripts/build-app.sh` به‌صورت خودکار از `MacOSX26.5.sdk` (در صورت نصب بودن) استفاده می‌کند تا ساخت برنامه بدون خطا انجام شود.
+
+## ساخت و نصب
+
+```bash
+# ساخت dist/Purge.app و نصب در ~/Applications/Purge.app
+./scripts/build-app.sh --install
+
+# یا نصب برای همه کاربران در /Applications/Purge.app
+./scripts/build-app.sh --install-global
+```
+
+برای ساخت بدون نصب:
+
+```bash
+./scripts/build-app.sh
+```
+
+این اسکریپت نسخه Release را کامپایل می‌کند، آیکون `AppIcon.icns` را به‌صورت برنامه‌نویسی با CoreGraphics/AppKit تولید می‌کند، فایل `Info.plist` را اعتبارسنجی کرده و برنامه را به‌صورت ad-hoc امضا می‌کند.
+
+## اجرای تست‌ها
+
+تمام تست‌ها روی پوشه‌های موقت و ایزوله اجرا می‌شوند و هیچ تغییری در برنامه‌های واقعی یا `~/Library` ایجاد نمی‌کنند:
+
+```bash
+# با Xcode
+swift test
+
+# فقط با Command Line Tools در macOS 27 (بدون Xcode)
+env SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk \
+  swift test --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk \
+  -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
+```
+
+## مجوزها و نکات
+
+- **Full Disk Access (اختیاری)**: سیستم‌عامل macOS دسترسی به برخی مسیرها (مانند `Group Containers` و `Daemon Containers`) را محدود می‌کند. در صورت نمایش بنر *Limited Disk Access*، می‌توانید از *System Settings → Privacy & Security → Full Disk Access* دسترسی لازم را به Purge بدهید.
+- **اجرای آزمایشی (Dry Run)**: در پنجره تأیید حذف می‌توانید گزینه **Dry Run** را فعال کنید تا کل فرآیند بدون حذف هیچ فایلی شبیه‌سازی شود.
+
+## لایسنس
+
+[MIT](LICENSE)
+
+</div>
+
+---
+
+<div id="english">
+
 # Purge
 
 A lightweight, native macOS SwiftUI app uninstaller that deeply discovers, previews, terminates, unloads, deletes, and verifies complete removal of third-party apps and their leftovers.
@@ -20,7 +104,7 @@ A lightweight, native macOS SwiftUI app uninstaller that deeply discovers, previ
   7. Post-purge verification & exportable `.txt`/`.json` report
 - **Orphaned Leftovers scanner**: Finds unmatched reverse-DNS leftovers in `~/Library` from previously removed apps.
 - **Drag-and-drop**: Drop any `.app` onto the window or Dock icon to inspect and purge apps outside `/Applications`.
-- **Zero external dependencies**: Built with pure Swift 6, SwiftUI, AppKit, and Security.framework.
+- **Zero external dependencies**: Built with pure Swift 6, SwiftUI, AppKit, and `Security.framework`.
 
 ## Requirements
 
@@ -69,3 +153,5 @@ env SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk \
 ## License
 
 [MIT](LICENSE)
+
+</div>
