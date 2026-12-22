@@ -4,6 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Purge"
 BUNDLE_ID="local.purge.app"
+VERSION="${PURGE_VERSION:-1.0.0}"
+BUILD_NUMBER="${PURGE_BUILD:-1}"
+ARCH="$(uname -m)"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/${APP_NAME}.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
@@ -12,6 +15,7 @@ RES_DIR="$CONTENTS_DIR/Resources"
 ICONSET_DIR="$DIST_DIR/${APP_NAME}.iconset"
 
 INSTALL_APP=0
+PACKAGE_RELEASE=0
 INSTALL_TARGET="$HOME/Applications/${APP_NAME}.app"
 
 for arg in "$@"; do
@@ -22,6 +26,9 @@ for arg in "$@"; do
     --install-global)
       INSTALL_APP=1
       INSTALL_TARGET="/Applications/${APP_NAME}.app"
+      ;;
+    --package)
+      PACKAGE_RELEASE=1
       ;;
     *)
       echo "Unknown option: $arg" >&2
@@ -79,9 +86,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.0</string>
+  <string>${VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>${BUILD_NUMBER}</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.utilities</string>
   <key>LSMinimumSystemVersion</key>
@@ -118,7 +125,40 @@ echo "==> Ad-hoc code signing..."
 /usr/bin/codesign --force --sign - --deep "$APP_BUNDLE"
 /usr/bin/codesign --verify --deep --strict "$APP_BUNDLE"
 
-echo "==> Built: $APP_BUNDLE"
+echo "==> Built: $APP_BUNDLE (v${VERSION}, build ${BUILD_NUMBER}, ${ARCH})"
+
+if [[ "$PACKAGE_RELEASE" -eq 1 ]]; then
+  ZIP_NAME="${APP_NAME}-${VERSION}-${ARCH}.zip"
+  DMG_NAME="${APP_NAME}-${VERSION}-${ARCH}.dmg"
+  ZIP_PATH="$DIST_DIR/$ZIP_NAME"
+  DMG_PATH="$DIST_DIR/$DMG_NAME"
+  DMG_STAGE="$DIST_DIR/.dmg-stage"
+  SUMS_PATH="$DIST_DIR/SHA256SUMS.txt"
+
+  echo "==> Creating ZIP archive ($ZIP_NAME)..."
+  rm -f "$ZIP_PATH" "$DMG_PATH" "$SUMS_PATH"
+  /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"
+
+  echo "==> Creating DMG installer ($DMG_NAME)..."
+  rm -rf "$DMG_STAGE"
+  mkdir -p "$DMG_STAGE"
+  cp -R "$APP_BUNDLE" "$DMG_STAGE/"
+  ln -s /Applications "$DMG_STAGE/Applications"
+  /usr/bin/hdiutil create \
+    -volname "$APP_NAME" \
+    -srcfolder "$DMG_STAGE" \
+    -ov \
+    -format UDZO \
+    "$DMG_PATH" >/dev/null
+  rm -rf "$DMG_STAGE"
+
+  echo "==> Writing SHA256SUMS.txt..."
+  (
+    cd "$DIST_DIR"
+    /usr/bin/shasum -a 256 "$DMG_NAME" "$ZIP_NAME" > "$SUMS_PATH"
+  )
+  cat "$SUMS_PATH"
+fi
 
 if [[ "$INSTALL_APP" -eq 1 ]]; then
   echo "==> Installing to $INSTALL_TARGET..."

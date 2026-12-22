@@ -7,6 +7,7 @@ Package.resolved
 # Build & packaging outputs
 dist/
 *.app
+*.dmg
 *.icns
 *.iconset
 
